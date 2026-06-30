@@ -1,0 +1,2725 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>CCMIS & LOS API Documentation</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.11.0/swagger-ui.css">
+<style>
+  body { margin: 0; background: #fafafa; }
+  .topbar { display: none !important; }
+</style>
+</head>
+<body>
+<div id="swagger-ui"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.11.0/swagger-ui-bundle.js"></script>
+<script>
+  window.onload = function() {
+    const spec = {
+  "openapi": "3.0.3",
+  "info": {
+    "title": "CCMIS & LOS Platform API",
+    "description": "REST API reference for the **CCMIS** (Credit Card Management & Information System)\nand **LOS** (Loan Origination System) platforms.\n\nCovers the full credit card lifecycle \u2014 application intake, eCIB bureau checks,\nunderwriting, approval, automatic handoff to CCMIS, card production, activation,\nauthorization, billing, DPD/delinquency, and restructuring.\n\nAll endpoints require OAuth 2.0 Bearer token authentication. See the\nAuthentication section below.\n",
+    "version": "1.0.0",
+    "contact": {
+      "name": "Platform Integration Team",
+      "email": "integration@ccmis-los.com"
+    },
+    "license": {
+      "name": "Proprietary \u2014 Confidential"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.ccmis-los.com/v1",
+      "description": "Production"
+    },
+    {
+      "url": "https://sandbox.ccmis-los.com/v1",
+      "description": "Sandbox"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Authentication",
+      "description": "OAuth 2.0 token issuance and scopes"
+    },
+    {
+      "name": "LOS",
+      "description": "Loan Origination System \u2014 application intake through approval and handoff"
+    },
+    {
+      "name": "CCMIS Accounts",
+      "description": "Card account lifecycle \u2014 creation, activation, blocking, limits"
+    },
+    {
+      "name": "Card Production",
+      "description": "Card personalisation and delivery via NIFT bureau"
+    },
+    {
+      "name": "Authorization",
+      "description": "ISO 8583 authorization processing and logs"
+    },
+    {
+      "name": "Card LMS",
+      "description": "Billing, payments, DPD, and restructuring"
+    },
+    {
+      "name": "Webhooks",
+      "description": "Event subscriptions for state changes"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/auth/token": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Obtain OAuth 2.0 access token",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "grant_type",
+                  "client_id",
+                  "client_secret"
+                ],
+                "properties": {
+                  "grant_type": {
+                    "type": "string",
+                    "enum": [
+                      "client_credentials"
+                    ]
+                  },
+                  "client_id": {
+                    "type": "string",
+                    "example": "BANK_CLIENT_001"
+                  },
+                  "client_secret": {
+                    "type": "string",
+                    "example": "sk_live_xxxxxxxxxxxx"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "example": "cards.read cards.write los.read los.write"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token issued successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "description": "Invalid client credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/los/applications": {
+      "post": {
+        "tags": [
+          "LOS"
+        ],
+        "summary": "Submit a new credit card application",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationCreateRequest"
+              },
+              "example": {
+                "applicant": {
+                  "fullName": "Huma Baig",
+                  "cnic": "35401-5544332-9",
+                  "cnicExpiry": "2029-06-30",
+                  "dob": "1990-04-15",
+                  "mobile": "+92-354-5544332",
+                  "email": "huma.baig@email.com",
+                  "gender": "FEMALE"
+                },
+                "employment": {
+                  "type": "SALARIED_GOVT",
+                  "employer": "Punjab Govt Hospital",
+                  "monthlyIncome": 48000
+                },
+                "product": {
+                  "code": "VCP-001",
+                  "limitRequested": 100000
+                },
+                "channel": "DSA",
+                "dsaCode": "DSA-KHI-0044"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Application created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationCreateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "description": "Duplicate application \u2014 active application exists for this CNIC",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Minimum income threshold not met (min PKR 25,000 per SBP PR-5)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/los/applications/{losRef}": {
+      "get": {
+        "tags": [
+          "LOS"
+        ],
+        "summary": "Retrieve full application details and current status",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/LosRefParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Application found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Application"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/los/applications/{losRef}/ecib/pull": {
+      "post": {
+        "tags": [
+          "LOS"
+        ],
+        "summary": "Trigger SBP eCIB bureau pull for an application",
+        "description": "Mandatory per SBP BPRD Circular No. 06 of 2018. Cannot be called unless\napplicant consent is on file. Results are classified automatically \u2014\nCLEAR, REVIEW, or ADVERSE.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/LosRefParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "eCIB pull successful",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcibReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Consent not on file \u2014 cannot pull eCIB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "SBP eCIB service unavailable \u2014 retry after 60 seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "eCIB already pulled \u2014 use GET /ecib/report to retrieve",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Application not in correct status for eCIB pull",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/los/applications/{losRef}/decision": {
+      "post": {
+        "tags": [
+          "LOS"
+        ],
+        "summary": "Submit underwriting or approval decision",
+        "description": "On a successful APPROVE decision, the platform automatically:\ndispatches the sanction letter, creates the CCMIS account, raises a\ncard production order at NIFT, and updates application status to\nPENDING_ACTIVATION.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/LosRefParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionRequest"
+              },
+              "example": {
+                "decision": "APPROVE",
+                "sanctionedLimit": 100000,
+                "markupRate": 36.0,
+                "conditions": [],
+                "decisionNotes": "Clean eCIB. DBR 22.7% well within 50% threshold. Approved at requested limit.",
+                "approverUserId": "KAMRAN.MALIK.BM"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decision recorded successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "description": "Approver is the same as underwriter \u2014 maker-checker violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Decision already recorded for this application",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Application not in approvable status (must be PENDING_APPROVAL)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ccmis/accounts": {
+      "post": {
+        "tags": [
+          "CCMIS Accounts"
+        ],
+        "summary": "Create a new card account in CCMIS",
+        "description": "Called automatically by the LOS on approval. Direct calls are used\nfor manual account creation and require elevated scope.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Account created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountCreateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "description": "Account already exists for this CNIC and product combination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Product code invalid or inactive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ccmis/accounts/{accountNo}": {
+      "get": {
+        "tags": [
+          "CCMIS Accounts"
+        ],
+        "summary": "Retrieve full account details including balances and status",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountNoParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/ccmis/accounts/{accountNo}/activate": {
+      "post": {
+        "tags": [
+          "CCMIS Accounts"
+        ],
+        "summary": "Activate a card",
+        "description": "Transitions account from PENDING_ACTIVATION to ACTIVE. This is the\ntrigger for Card LMS initialisation \u2014 the first billing cycle begins\non the activation date.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountNoParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Card activated successfully \u2014 LMS record created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "cardLast4 does not match \u2014 security validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Card already active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Card not yet delivered \u2014 cannot activate before delivery confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ccmis/accounts/{accountNo}/block": {
+      "post": {
+        "tags": [
+          "CCMIS Accounts"
+        ],
+        "summary": "Block a card \u2014 immediately suspends all authorizations",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountNoParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Card blocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "description": "Card already blocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Account closed \u2014 cannot block",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ccmis/accounts/{accountNo}/unblock": {
+      "post": {
+        "tags": [
+          "CCMIS Accounts"
+        ],
+        "summary": "Unblock a card and restore authorization capability",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountNoParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnblockRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Card unblocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      }
+    },
+    "/ccmis/accounts/{accountNo}/limit": {
+      "patch": {
+        "tags": [
+          "CCMIS Accounts"
+        ],
+        "summary": "Update credit limit \u2014 increase or decrease",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountNoParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LimitUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Limit updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "description": "Approver is the same as operator \u2014 maker-checker violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ccmis/production/{orderRef}": {
+      "get": {
+        "tags": [
+          "Card Production"
+        ],
+        "summary": "Retrieve card production order status",
+        "parameters": [
+          {
+            "name": "orderRef",
+            "in": "path",
+            "required": true,
+            "description": "Production order reference",
+            "schema": {
+              "type": "string",
+              "example": "CPO-2026-0521"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Production order found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionOrder"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/ccmis/production/{orderRef}/deliver": {
+      "post": {
+        "tags": [
+          "Card Production"
+        ],
+        "summary": "Record card delivery to cardholder",
+        "description": "Once delivery is confirmed, the account becomes eligible for\nactivation. The Activate Card action is enabled only after this\nendpoint is called.\n",
+        "parameters": [
+          {
+            "name": "orderRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "CPO-2026-0521"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Delivery recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      }
+    },
+    "/ccmis/accounts/{accountNo}/pin/set": {
+      "post": {
+        "tags": [
+          "Card Production"
+        ],
+        "summary": "Set or reset PIN",
+        "description": "Triggers secure PIN mailer or IVR PIN set workflow. PIN values are\nnever transmitted via this API \u2014 this endpoint initiates the\nworkflow only.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountNoParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinSetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "PIN set workflow initiated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ccmis/authorizations/{authId}": {
+      "get": {
+        "tags": [
+          "Authorization"
+        ],
+        "summary": "Retrieve a specific authorization record with ISO 8583 fields",
+        "parameters": [
+          {
+            "name": "authId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "AUTH-2026-0001923"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorization record found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationRecord"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/ccmis/accounts/{accountNo}/authorizations": {
+      "get": {
+        "tags": [
+          "Authorization"
+        ],
+        "summary": "List authorization history for an account",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountNoParam"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "ISO 8601 start date. Default 30 days ago",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "ISO 8601 end date. Default now",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "decision",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "APPROVED",
+                "DECLINED",
+                "REVERSED"
+              ]
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "POS",
+                "ECOMMERCE",
+                "ATM",
+                "CONTACTLESS",
+                "MOTO"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Records per page. Default 50, max 500",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Pagination cursor from previous response",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of authorization records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AuthorizationRecord"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/Pagination"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ccmis/accounts/{accountNo}/lms/billing": {
+      "get": {
+        "tags": [
+          "Card LMS"
+        ],
+        "summary": "Retrieve current billing cycle summary",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountNoParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Billing summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "LMS not yet initialised \u2014 account not yet activated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ccmis/accounts/{accountNo}/lms/payments": {
+      "post": {
+        "tags": [
+          "Card LMS"
+        ],
+        "summary": "Post a payment against the account",
+        "description": "Payments are allocated in FIFO order \u2014 Fees first, then Markup,\nthen Principal.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountNoParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Payment posted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      }
+    },
+    "/ccmis/accounts/{accountNo}/lms/dpd": {
+      "get": {
+        "tags": [
+          "Card LMS"
+        ],
+        "summary": "Retrieve current DPD, IFRS stage, and SBP classification",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountNoParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "DPD status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DpdStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ccmis/accounts/{accountNo}/lms/restructuring": {
+      "post": {
+        "tags": [
+          "Card LMS"
+        ],
+        "summary": "Propose a restructuring plan",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountNoParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestructuringRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Restructuring plan proposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "description": "Active restructuring plan already exists for this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Account not eligible for restructuring",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/webhooks": {
+      "post": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Register a webhook endpoint",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookRegisterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Webhook registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookRegisterResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      }
+    },
+    "/admin/webhooks/{id}/deliveries": {
+      "get": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "List delivery attempts for a webhook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delivery log",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookDelivery"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "OAuth 2.0 Bearer token obtained from /auth/token"
+      }
+    },
+    "parameters": {
+      "LosRefParam": {
+        "name": "losRef",
+        "in": "path",
+        "required": true,
+        "description": "LOS application reference",
+        "schema": {
+          "type": "string",
+          "example": "LOS-2026-0285"
+        }
+      },
+      "AccountNoParam": {
+        "name": "accountNo",
+        "in": "path",
+        "required": true,
+        "description": "CCMIS account number",
+        "schema": {
+          "type": "string",
+          "example": "CC-2026-14285"
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Validation failed \u2014 see errors array in response body",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Resource not found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Rate limit exceeded",
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Seconds until the rate limit resets"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "TokenResponse": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string",
+            "example": "Bearer"
+          },
+          "expires_in": {
+            "type": "integer",
+            "example": 3600
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "example": "VALIDATION_ERROR"
+              },
+              "message": {
+                "type": "string"
+              },
+              "httpStatus": {
+                "type": "integer"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "timestamp": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Pagination": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "returned": {
+            "type": "integer"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "StatusResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ApplicationCreateRequest": {
+        "type": "object",
+        "required": [
+          "applicant",
+          "employment",
+          "product",
+          "channel"
+        ],
+        "properties": {
+          "applicant": {
+            "type": "object",
+            "required": [
+              "fullName",
+              "cnic",
+              "cnicExpiry",
+              "dob",
+              "mobile",
+              "gender"
+            ],
+            "properties": {
+              "fullName": {
+                "type": "string"
+              },
+              "cnic": {
+                "type": "string",
+                "pattern": "^\\d{5}-\\d{7}-\\d{1}$"
+              },
+              "cnicExpiry": {
+                "type": "string",
+                "format": "date"
+              },
+              "dob": {
+                "type": "string",
+                "format": "date"
+              },
+              "mobile": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string",
+                "format": "email"
+              },
+              "gender": {
+                "type": "string",
+                "enum": [
+                  "MALE",
+                  "FEMALE",
+                  "OTHER"
+                ]
+              }
+            }
+          },
+          "employment": {
+            "type": "object",
+            "required": [
+              "type",
+              "employer",
+              "monthlyIncome"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "SALARIED_PRIVATE",
+                  "SALARIED_GOVT",
+                  "SELF_EMPLOYED"
+                ]
+              },
+              "employer": {
+                "type": "string"
+              },
+              "monthlyIncome": {
+                "type": "integer",
+                "minimum": 25000,
+                "description": "Net monthly income in PKR \u2014 minimum 25,000 per SBP PR-5"
+              },
+              "ntn": {
+                "type": "string",
+                "description": "Required if SELF_EMPLOYED"
+              }
+            }
+          },
+          "product": {
+            "type": "object",
+            "required": [
+              "code",
+              "limitRequested"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "example": "VGP-001"
+              },
+              "limitRequested": {
+                "type": "integer"
+              }
+            }
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "DIGITAL",
+              "BRANCH",
+              "DSA"
+            ]
+          },
+          "dsaCode": {
+            "type": "string"
+          },
+          "branchCode": {
+            "type": "string"
+          },
+          "existingCustomer": {
+            "type": "boolean"
+          },
+          "existingCif": {
+            "type": "string"
+          }
+        }
+      },
+      "ApplicationCreateResponse": {
+        "type": "object",
+        "properties": {
+          "losRef": {
+            "type": "string",
+            "example": "LOS-2026-0285"
+          },
+          "status": {
+            "type": "string",
+            "example": "RECEIVED"
+          },
+          "stpEligible": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "message": {
+            "type": "string"
+          },
+          "links": {
+            "type": "object",
+            "properties": {
+              "self": {
+                "type": "string"
+              },
+              "documents": {
+                "type": "string"
+              },
+              "ecib": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Application": {
+        "type": "object",
+        "properties": {
+          "losRef": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RECEIVED",
+              "DOCS_PENDING",
+              "DOCS_VERIFIED",
+              "ECIB_PENDING",
+              "ECIB_CLEAR",
+              "ECIB_REVIEW",
+              "ECIB_ADVERSE",
+              "UNDER_UNDERWRITING",
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "DECLINED",
+              "PENDING_ACTIVATION",
+              "ACCOUNT_CREATED"
+            ]
+          },
+          "pipelineStatus": {
+            "type": "string"
+          },
+          "applicant": {
+            "type": "object"
+          },
+          "product": {
+            "type": "object"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "documents": {
+            "type": "object",
+            "properties": {
+              "received": {
+                "type": "integer"
+              },
+              "pending": {
+                "type": "integer"
+              },
+              "nadraVerified": {
+                "type": "boolean"
+              }
+            }
+          },
+          "ecib": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string"
+              },
+              "pulledAt": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            }
+          },
+          "decision": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "nullable": true
+              },
+              "approvedLimit": {
+                "type": "integer",
+                "nullable": true
+              }
+            }
+          },
+          "handoff": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "nullable": true
+              },
+              "ccmisAccountNo": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "EcibReport": {
+        "type": "object",
+        "properties": {
+          "ecibRef": {
+            "type": "string"
+          },
+          "pulledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pulledBy": {
+            "type": "string"
+          },
+          "score": {
+            "type": "integer",
+            "minimum": 300,
+            "maximum": 850
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "CLEAR",
+              "REVIEW",
+              "ADVERSE"
+            ]
+          },
+          "adverseFlags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "existingFacilities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bank": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "integer"
+                },
+                "outstanding": {
+                  "type": "integer"
+                },
+                "dpd": {
+                  "type": "integer"
+                },
+                "classification": {
+                  "type": "string",
+                  "enum": [
+                    "REGULAR",
+                    "OAEM",
+                    "SUBSTANDARD",
+                    "DOUBTFUL",
+                    "LOSS"
+                  ]
+                }
+              }
+            }
+          },
+          "writtenOffFacilities": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "recommendation": {
+            "type": "string"
+          }
+        }
+      },
+      "DecisionRequest": {
+        "type": "object",
+        "required": [
+          "decision",
+          "decisionNotes",
+          "approverUserId"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "APPROVE",
+              "APPROVE_WITH_CONDITIONS",
+              "DECLINE",
+              "RETURN_TO_UNDERWRITER"
+            ]
+          },
+          "sanctionedLimit": {
+            "type": "integer"
+          },
+          "markupRate": {
+            "type": "number"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "declineReason": {
+            "type": "string"
+          },
+          "returnReason": {
+            "type": "string"
+          },
+          "decisionNotes": {
+            "type": "string",
+            "minLength": 50
+          },
+          "approverUserId": {
+            "type": "string"
+          }
+        }
+      },
+      "DecisionResponse": {
+        "type": "object",
+        "properties": {
+          "losRef": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "sanctionedLimit": {
+            "type": "integer"
+          },
+          "ccmisAccountNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "cardProductionRef": {
+            "type": "string",
+            "nullable": true
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AccountCreateRequest": {
+        "type": "object",
+        "required": [
+          "cardholder",
+          "product",
+          "branch",
+          "employment",
+          "cardType"
+        ],
+        "properties": {
+          "losRef": {
+            "type": "string"
+          },
+          "cardholder": {
+            "type": "object",
+            "required": [
+              "fullName",
+              "cnic",
+              "mobile"
+            ],
+            "properties": {
+              "fullName": {
+                "type": "string",
+                "maxLength": 26
+              },
+              "cnic": {
+                "type": "string"
+              },
+              "mobile": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              }
+            }
+          },
+          "product": {
+            "type": "object",
+            "required": [
+              "code",
+              "creditLimit",
+              "markupRate",
+              "annualFee"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "creditLimit": {
+                "type": "integer"
+              },
+              "markupRate": {
+                "type": "number"
+              },
+              "annualFee": {
+                "type": "integer"
+              }
+            }
+          },
+          "branch": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              }
+            }
+          },
+          "employment": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "income": {
+                "type": "integer"
+              }
+            }
+          },
+          "cardType": {
+            "type": "string",
+            "enum": [
+              "PHYSICAL",
+              "VIRTUAL",
+              "BOTH"
+            ]
+          }
+        }
+      },
+      "AccountCreateResponse": {
+        "type": "object",
+        "properties": {
+          "accountNo": {
+            "type": "string"
+          },
+          "accountStatus": {
+            "type": "string",
+            "example": "PENDING_ACTIVATION"
+          },
+          "cardProductionRef": {
+            "type": "string"
+          },
+          "pan": {
+            "type": "string"
+          },
+          "creditLimit": {
+            "type": "integer"
+          },
+          "availableCredit": {
+            "type": "integer"
+          },
+          "markupRate": {
+            "type": "number"
+          },
+          "activationStatus": {
+            "type": "string"
+          },
+          "losRef": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Account": {
+        "type": "object",
+        "properties": {
+          "accountNo": {
+            "type": "string"
+          },
+          "accountStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING_ACTIVATION",
+              "ACTIVE",
+              "RESTRICTED",
+              "BLOCKED",
+              "CLOSED"
+            ]
+          },
+          "cardStatus": {
+            "type": "string"
+          },
+          "product": {
+            "type": "object"
+          },
+          "cardholder": {
+            "type": "object"
+          },
+          "financials": {
+            "type": "object",
+            "properties": {
+              "creditLimit": {
+                "type": "integer"
+              },
+              "postedBalance": {
+                "type": "integer"
+              },
+              "shadowBalance": {
+                "type": "integer"
+              },
+              "availableCredit": {
+                "type": "integer"
+              },
+              "totalOutstanding": {
+                "type": "integer"
+              },
+              "principalOutstanding": {
+                "type": "integer"
+              },
+              "markupAccrued": {
+                "type": "integer"
+              },
+              "feesOutstanding": {
+                "type": "integer"
+              }
+            }
+          },
+          "billing": {
+            "type": "object",
+            "properties": {
+              "statementDate": {
+                "type": "string",
+                "format": "date"
+              },
+              "dueDate": {
+                "type": "string",
+                "format": "date"
+              },
+              "minimumPayment": {
+                "type": "integer"
+              },
+              "gracePeriodDays": {
+                "type": "integer"
+              }
+            }
+          },
+          "lms": {
+            "type": "object",
+            "properties": {
+              "dpd": {
+                "type": "integer"
+              },
+              "dpdBucket": {
+                "type": "string"
+              },
+              "ifrsStage": {
+                "type": "integer"
+              },
+              "classification": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "ActivateRequest": {
+        "type": "object",
+        "required": [
+          "channel",
+          "activationReference",
+          "cardLast4"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string",
+            "enum": [
+              "IVR",
+              "MOBILE_APP",
+              "BRANCH",
+              "INTERNET_BANKING"
+            ]
+          },
+          "activationReference": {
+            "type": "string"
+          },
+          "cardLast4": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 4
+          },
+          "otpVerified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ActivateResponse": {
+        "type": "object",
+        "properties": {
+          "accountNo": {
+            "type": "string"
+          },
+          "accountStatus": {
+            "type": "string",
+            "example": "ACTIVE"
+          },
+          "cardStatus": {
+            "type": "string"
+          },
+          "activatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "activationChannel": {
+            "type": "string"
+          },
+          "firstBillingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "firstStatementDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "firstDueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "lmsInitialised": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "BlockRequest": {
+        "type": "object",
+        "required": [
+          "reason",
+          "operatorId"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "CARDHOLDER_REQUEST",
+              "SUSPECTED_FRAUD",
+              "COLLECTIONS",
+              "REGULATORY",
+              "LOST",
+              "STOLEN"
+            ]
+          },
+          "hotlist": {
+            "type": "boolean"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "operatorId": {
+            "type": "string"
+          }
+        }
+      },
+      "UnblockRequest": {
+        "type": "object",
+        "required": [
+          "reason",
+          "operatorId",
+          "approverId"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "CARDHOLDER_REQUEST",
+              "DISPUTE_RESOLVED",
+              "COLLECTIONS_CLEARED",
+              "MANAGEMENT_OVERRIDE"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "operatorId": {
+            "type": "string"
+          },
+          "approverId": {
+            "type": "string"
+          }
+        }
+      },
+      "LimitUpdateRequest": {
+        "type": "object",
+        "required": [
+          "newLimit",
+          "reason",
+          "operatorId",
+          "approverId"
+        ],
+        "properties": {
+          "newLimit": {
+            "type": "integer"
+          },
+          "effectiveDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "PERIODIC_REVIEW",
+              "CUSTOMER_REQUEST",
+              "RISK_REDUCTION",
+              "COLLECTIONS_ACTION"
+            ]
+          },
+          "operatorId": {
+            "type": "string"
+          },
+          "approverId": {
+            "type": "string"
+          },
+          "approvalRef": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductionOrder": {
+        "type": "object",
+        "properties": {
+          "orderRef": {
+            "type": "string"
+          },
+          "accountNo": {
+            "type": "string"
+          },
+          "cardholder": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "orderType": {
+            "type": "string",
+            "enum": [
+              "NEW_ISSUE",
+              "REPLACEMENT_LOST",
+              "REPLACEMENT_STOLEN",
+              "REISSUANCE",
+              "SUPPLEMENTARY"
+            ]
+          },
+          "bureau": {
+            "type": "string"
+          },
+          "orderStatus": {
+            "type": "string",
+            "enum": [
+              "ORDERED",
+              "FILE_SENT",
+              "ACKNOWLEDGED",
+              "IN_PRODUCTION",
+              "PERSONALISATION_COMPLETE",
+              "DISPATCHED",
+              "IN_TRANSIT",
+              "DELIVERED",
+              "DESTROYED"
+            ]
+          },
+          "orderDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "estimatedDelivery": {
+            "type": "string",
+            "format": "date"
+          },
+          "courier": {
+            "type": "string",
+            "nullable": true
+          },
+          "trackingNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "deliveredDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "DeliveryRequest": {
+        "type": "object",
+        "required": [
+          "deliveredDate",
+          "receivedBy",
+          "courier",
+          "operatorId"
+        ],
+        "properties": {
+          "deliveredDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "receivedBy": {
+            "type": "string"
+          },
+          "courier": {
+            "type": "string",
+            "enum": [
+              "TCS",
+              "LEOPARD",
+              "BRANCH_PICKUP",
+              "OTHER"
+            ]
+          },
+          "trackingNo": {
+            "type": "string"
+          },
+          "operatorId": {
+            "type": "string"
+          }
+        }
+      },
+      "PinSetRequest": {
+        "type": "object",
+        "required": [
+          "method",
+          "reason"
+        ],
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "PIN_MAILER",
+              "IVR",
+              "MOBILE_APP",
+              "BRANCH"
+            ]
+          },
+          "operatorId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "INITIAL_SET",
+              "FORGOTTEN",
+              "SECURITY_RESET",
+              "CARDHOLDER_REQUEST"
+            ]
+          }
+        }
+      },
+      "AuthorizationRecord": {
+        "type": "object",
+        "properties": {
+          "authId": {
+            "type": "string"
+          },
+          "accountNo": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "APPROVED",
+              "DECLINED",
+              "REVERSED"
+            ]
+          },
+          "responseCode": {
+            "type": "string"
+          },
+          "iso8583": {
+            "type": "object",
+            "description": "ISO 8583 Data Elements",
+            "properties": {
+              "DE2": {
+                "type": "string",
+                "description": "Primary Account Number (PAN)"
+              },
+              "DE3": {
+                "type": "string",
+                "description": "Processing Code"
+              },
+              "DE4": {
+                "type": "string",
+                "description": "Transaction Amount"
+              },
+              "DE7": {
+                "type": "string",
+                "description": "Transmission Date/Time"
+              },
+              "DE11": {
+                "type": "string",
+                "description": "Systems Trace Audit Number (STAN)"
+              },
+              "DE12": {
+                "type": "string",
+                "description": "Local Transaction Time"
+              },
+              "DE13": {
+                "type": "string",
+                "description": "Local Transaction Date"
+              },
+              "DE22": {
+                "type": "string",
+                "description": "POS Entry Mode"
+              },
+              "DE25": {
+                "type": "string",
+                "description": "POS Condition Code"
+              },
+              "DE37": {
+                "type": "string",
+                "description": "Retrieval Reference Number"
+              },
+              "DE38": {
+                "type": "string",
+                "description": "Authorization ID Response"
+              },
+              "DE39": {
+                "type": "string",
+                "description": "Response Code"
+              },
+              "DE41": {
+                "type": "string",
+                "description": "Card Acceptor Terminal ID"
+              },
+              "DE42": {
+                "type": "string",
+                "description": "Card Acceptor ID Code"
+              },
+              "DE43": {
+                "type": "string",
+                "description": "Card Acceptor Name/Location"
+              },
+              "DE49": {
+                "type": "string",
+                "description": "Transaction Currency Code"
+              }
+            }
+          },
+          "amount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "merchant": {
+            "type": "string"
+          },
+          "mcc": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "POS",
+              "ECOMMERCE",
+              "ATM",
+              "CONTACTLESS",
+              "MOTO"
+            ]
+          },
+          "processedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BillingSummary": {
+        "type": "object",
+        "properties": {
+          "accountNo": {
+            "type": "string"
+          },
+          "billingCycleNo": {
+            "type": "integer"
+          },
+          "statementDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "gracePeriodDays": {
+            "type": "integer"
+          },
+          "gracePeriodExpiry": {
+            "type": "string",
+            "format": "date"
+          },
+          "outstanding": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "principal": {
+                "type": "integer"
+              },
+              "markupAccrued": {
+                "type": "integer"
+              },
+              "fees": {
+                "type": "integer"
+              }
+            }
+          },
+          "minimumPayment": {
+            "type": "integer"
+          },
+          "minimumPaymentBasis": {
+            "type": "string",
+            "example": "max(5% of outstanding, PKR 500) per SBP PR-5"
+          },
+          "dailyMarkupAccrual": {
+            "type": "number"
+          },
+          "markupRateAnnual": {
+            "type": "number"
+          },
+          "markupRateDaily": {
+            "type": "number"
+          },
+          "lastPaymentDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "lastPaymentAmount": {
+            "type": "integer"
+          }
+        }
+      },
+      "PaymentRequest": {
+        "type": "object",
+        "required": [
+          "amount",
+          "channel",
+          "reference",
+          "paymentDate",
+          "operatorId"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "IBFT",
+              "RAAST",
+              "TELLER",
+              "CASH",
+              "CHEQUE",
+              "INTERNAL"
+            ]
+          },
+          "reference": {
+            "type": "string"
+          },
+          "paymentDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "valueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "operatorId": {
+            "type": "string"
+          }
+        }
+      },
+      "PaymentResponse": {
+        "type": "object",
+        "properties": {
+          "paymentRef": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "allocation": {
+            "type": "object",
+            "properties": {
+              "fees": {
+                "type": "integer"
+              },
+              "markup": {
+                "type": "integer"
+              },
+              "principal": {
+                "type": "integer"
+              }
+            }
+          },
+          "outstandingAfter": {
+            "type": "integer"
+          },
+          "dpd": {
+            "type": "integer"
+          },
+          "postedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DpdStatus": {
+        "type": "object",
+        "properties": {
+          "accountNo": {
+            "type": "string"
+          },
+          "dpd": {
+            "type": "integer"
+          },
+          "dpdBucket": {
+            "type": "string"
+          },
+          "ifrsStage": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3
+            ]
+          },
+          "sbpClassification": {
+            "type": "string",
+            "enum": [
+              "REGULAR",
+              "OAEM",
+              "SUBSTANDARD",
+              "DOUBTFUL",
+              "LOSS"
+            ]
+          },
+          "sbpClassificationRef": {
+            "type": "string",
+            "example": "SBP PR-8"
+          },
+          "classifiedAt": {
+            "type": "string",
+            "format": "date"
+          },
+          "lastPaymentDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "arrears": {
+            "type": "integer"
+          },
+          "collectionStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "collectionOfficer": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "RestructuringRequest": {
+        "type": "object",
+        "required": [
+          "planType",
+          "outstandingToRestructure",
+          "justification",
+          "initiatorId"
+        ],
+        "properties": {
+          "planType": {
+            "type": "string",
+            "enum": [
+              "INSTALMENT_CONVERSION",
+              "HARDSHIP_PLAN",
+              "RESCHEDULING"
+            ]
+          },
+          "outstandingToRestructure": {
+            "type": "integer"
+          },
+          "tenure": {
+            "type": "integer"
+          },
+          "markupRate": {
+            "type": "number"
+          },
+          "extension": {
+            "type": "integer"
+          },
+          "hardshipReason": {
+            "type": "string",
+            "enum": [
+              "JOB_LOSS",
+              "MEDICAL",
+              "BUSINESS_FAILURE",
+              "OTHER"
+            ]
+          },
+          "markupWaiverMonths": {
+            "type": "integer"
+          },
+          "minPaymentReductionPct": {
+            "type": "integer"
+          },
+          "justification": {
+            "type": "string",
+            "minLength": 100
+          },
+          "initiatorId": {
+            "type": "string"
+          }
+        }
+      },
+      "WebhookRegisterRequest": {
+        "type": "object",
+        "required": [
+          "url",
+          "secret",
+          "events"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "los.application.created",
+                "los.application.approved",
+                "los.application.declined",
+                "los.handoff.completed",
+                "ccmis.account.activated",
+                "ccmis.account.blocked",
+                "ccmis.card.dispatched",
+                "ccmis.card.delivered",
+                "ccmis.auth.declined",
+                "ccmis.fraud.alert",
+                "lms.payment.posted",
+                "lms.dpd.changed",
+                "lms.classification.changed",
+                "lms.ifrs.stage.changed",
+                "lms.restructuring.approved",
+                "lms.restructuring.broken",
+                "lms.writeoff.completed"
+              ]
+            }
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "WebhookRegisterResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WebhookDelivery": {
+        "type": "object",
+        "properties": {
+          "deliveryId": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DELIVERED",
+              "FAILED",
+              "RETRYING"
+            ]
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "lastAttemptAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  }
+};
+    window.ui = SwaggerUIBundle({
+      spec: spec,
+      dom_id: "#swagger-ui",
+      presets: [SwaggerUIBundle.presets.apis],
+      layout: "BaseLayout",
+      deepLinking: true,
+      displayRequestDuration: true,
+      docExpansion: "list",
+    });
+  };
+</script>
+</body>
+</html>
